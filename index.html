@@ -67,6 +67,32 @@
             color: #2c2620;
         }
         .map-container { z-index: 1; }
+        .harvest-label {
+            background: rgba(255, 255, 255, 0.80);
+            border: 1px solid rgba(220, 38, 38, 0.55);
+            border-radius: 5px;
+            color: #1f2324;
+            font-size: 9px;
+            line-height: 1.2;
+            padding: 1px 4px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+            white-space: nowrap;
+        }
+        .harvest-label::before {
+            border-top-color: rgba(220, 38, 38, 0.55);
+        }
+        .harvest-num-icon {
+            background: #dc2626;
+            color: #ffffff;
+            border: 2px solid #ffffff;
+            border-radius: 9999px;
+            font-size: 10px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.28);
+        }
         @media print {
             body * { visibility: hidden; }
             #printArea, #printArea * { visibility: visible; }
@@ -74,9 +100,10 @@
                 position: fixed;
                 inset: 0;
                 background: #ffffff;
-                padding: 24px;
+                padding: 20px 28px;
                 z-index: 9999;
             }
+            .no-print { display: none !important; }
         }
     </style>
 </head>
@@ -109,6 +136,7 @@
                 <div class="flex items-center gap-2">
                     <select id="globalYearFilter" onchange="onYearChange(this.value)" class="hidden sm:block bg-forest-800 border border-gold-500/40 text-white text-xs font-medium rounded-xl px-3 py-2">
                         <option value="2026">2026</option>
+                        <option value="2027">2027</option>
                         <option value="all">Alle Jahre</option>
                     </select>
                     <button onclick="openHarvestModal()" class="bg-gold-500 hover:bg-gold-400 text-forest-950 font-semibold text-xs sm:text-sm px-3 sm:px-4 py-2 rounded-xl shadow flex items-center gap-1.5">
@@ -246,7 +274,7 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                     <h2 class="text-2xl font-bold text-forest-900">Abschussliste</h2>
-                    <p class="text-sm text-earth-700">Alle 17 Einträge aus 2026 vorerfasst • Klicke auf das Stift-, Rechnungs- oder Klemmbrett-Symbol.</p>
+                    <p class="text-sm text-earth-700">Alle 17 Einträge aus 2026 vorerfasst • Bearbeiten, Abschussmeldung, Rechnung oder Löschen.</p>
                 </div>
                 <input type="text" id="listSearch" oninput="renderList()" placeholder="Suche nach Ort, Käufer, Wildart..." class="w-full sm:w-72 px-3 py-2 text-sm rounded-xl border border-earth-200 bg-white">
             </div>
@@ -256,6 +284,7 @@
                     <table class="w-full text-left border-collapse text-sm">
                         <thead>
                             <tr class="bg-forest-50 border-b border-earth-200 text-xs uppercase tracking-wider text-forest-900 font-semibold">
+                                <th class="py-3 px-3 text-center w-12">Nr.</th>
                                 <th class="py-3 px-4">Datum / Zeit</th>
                                 <th class="py-3 px-4">Wildart / Alter</th>
                                 <th class="py-3 px-4">Abschussort</th>
@@ -329,7 +358,7 @@
                     </div>
                     <div>
                         <label class="block text-xs font-semibold mb-1">Tierart *</label>
-                        <select id="f_species" onchange="updateLiveBalance()" class="w-full px-3 py-2 text-sm rounded-xl border border-earth-200 bg-white">
+                        <select id="f_species" onchange="onSpeciesOrClassChange()" class="w-full px-3 py-2 text-sm rounded-xl border border-earth-200 bg-white">
                             <option value="Rotwild">Rotwild</option>
                             <option value="Reh">Reh</option>
                             <option value="Gams">Gams</option>
@@ -346,38 +375,44 @@
                     </div>
                     <div>
                         <label class="block text-xs font-semibold mb-1">Kategorie / Alter</label>
-                        <input type="text" id="f_class" placeholder="z.B. Wildkalb, ½ Jährig" class="w-full px-3 py-2 text-sm rounded-xl border border-earth-200">
+                        <input type="text" id="f_class" oninput="onSpeciesOrClassChange()" placeholder="z.B. Wildkalb, ½ Jährig" class="w-full px-3 py-2 text-sm rounded-xl border border-earth-200">
+                        <label id="f_kitzWrapper" class="inline-flex items-center gap-1.5 mt-1.5 text-xs font-semibold text-amber-800 cursor-pointer">
+                            <input type="checkbox" id="f_isKitz" onchange="onSpeciesOrClassChange()" class="w-4 h-4 rounded"> Kitz (spezieller Tarif)
+                        </label>
                     </div>
                 </div>
 
-                <!-- 2. Abschussort & Hochsitz -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-forest-50 p-4 rounded-xl border border-earth-200">
-                    <div>
-                        <label class="block text-xs font-semibold mb-1">Hochsitzliste (setzt Koordinaten)</label>
-                        <select id="f_hochsitz" onchange="selectHochsitz(this.value)" class="w-full px-3 py-2 text-sm rounded-xl border border-earth-200 bg-white"></select>
+                <!-- 2. Abschussort & Interaktive Karte -->
+                <div class="space-y-3 bg-earth-50 p-4 rounded-xl border border-earth-200">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-forest-900">2. Abschussort &amp; Hochsitz</h4>
+                        <span id="f_coords_label" class="text-xs font-mono text-earth-700">47.02000, 9.39000</span>
                     </div>
-                    <div>
-                        <label class="block text-xs font-semibold mb-1">Abschussort / Flurname</label>
-                        <input type="text" id="f_locationName" placeholder="z.B. Juhnäbärg" class="w-full px-3 py-2 text-sm rounded-xl border border-earth-200 bg-white">
-                    </div>
-                    <div class="sm:col-span-2 space-y-1">
-                        <div class="flex items-center justify-between text-[11px] text-earth-700">
-                            <span>Klicke in die Karte oder wähle einen Hochsitz, um den Abschussort exakt zu setzen:</span>
-                            <span id="f_coords_label" class="font-mono font-semibold text-forest-900">–</span>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold mb-1">Hochsitz / Einrichtung wählen</label>
+                            <select id="f_hochsitz" onchange="selectHochsitz(this.value)" class="w-full px-3 py-2 text-sm rounded-xl border border-earth-200 bg-white">
+                                <option value="">– Hochsitz wählen –</option>
+                            </select>
                         </div>
-                        <div id="pickerMap" class="w-full h-[200px] rounded-xl border border-earth-200 map-container"></div>
+                        <div>
+                            <label class="block text-xs font-semibold mb-1">Abschussort / Flurname</label>
+                            <input type="text" id="f_locationName" placeholder="z.B. Luusbüel, Überwasser..." class="w-full px-3 py-2 text-sm rounded-xl border border-earth-200 bg-white">
+                        </div>
                     </div>
-                    <input type="hidden" id="f_lat">
-                    <input type="hidden" id="f_lng">
+                    <input type="hidden" id="f_lat" value="">
+                    <input type="hidden" id="f_lng" value="">
+                    <p class="text-[11px] text-earth-700">Klicke in die Karte oder wähle einen Hochsitz, um den Abschussort exakt zu setzen:</p>
+                    <div id="pickerMap" class="w-full h-[220px] rounded-xl border border-earth-200 map-container"></div>
                 </div>
 
                 <!-- 3. Verkauf Wildbret nicht verarbeitet über Jagdgesellschaft -->
-                <div class="space-y-3 bg-earth-50 p-4 rounded-xl border border-earth-200">
+                <div class="space-y-3 bg-forest-50/70 p-4 rounded-xl border border-forest-800/15">
                     <h4 class="text-xs font-bold uppercase tracking-wider text-forest-900">3. Verkauf Wildbret nicht verarbeitet über Jagdgesellschaft</h4>
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <div>
                             <label class="block text-xs font-semibold mb-1">Gewicht o.H. (kg)</label>
-                            <input type="number" step="0.1" id="f_weight" value="0" class="w-full px-3 py-2 text-sm rounded-xl border border-earth-200 bg-white">
+                            <input type="number" step="0.1" id="f_weight" value="0" oninput="onSpeciesOrClassChange()" class="w-full px-3 py-2 text-sm rounded-xl border border-earth-200 bg-white">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold mb-1">Verkaufsgew. (kg)</label>
@@ -402,15 +437,15 @@
                             <input type="text" id="f_notes" placeholder="z.B. per Twint bezahlt..." class="w-full px-3 py-2 text-sm rounded-xl border border-earth-200 bg-white">
                         </div>
                     </div>
-                    <div class="flex flex-wrap items-center gap-4 pt-1 text-xs font-medium text-forest-900">
+                    <div class="flex flex-wrap gap-4 pt-1 text-xs font-medium text-forest-900">
                         <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                            <input type="checkbox" id="f_invoiceHandedOver" class="w-4 h-4 rounded"> Rechnung erstellt &amp; an Kunde übergeben
+                            <input type="checkbox" id="f_invoiceHandedOver" onchange="updateLiveBalance()" class="w-4 h-4 rounded"> Rechnung erstellt &amp; an Kunde übergeben
                         </label>
                         <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                            <input type="checkbox" id="f_paidCashReceived" class="w-4 h-4 rounded"> Geld bar erhalten durch Kunde
+                            <input type="checkbox" id="f_paidCashReceived" onchange="updateLiveBalance()" class="w-4 h-4 rounded"> Geld bar erhalten durch Kunde
                         </label>
                         <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                            <input type="checkbox" id="f_paidTransfer" class="w-4 h-4 rounded"> Geld von mir an JG überwiesen
+                            <input type="checkbox" id="f_paidTransfer" onchange="updateLiveBalance()" class="w-4 h-4 rounded"> Geld von mir an JG überwiesen
                         </label>
                     </div>
                 </div>
@@ -460,8 +495,8 @@
 
                 <!-- Live Bilanz -->
                 <div class="bg-forest-900 text-white rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-                    <div class="text-xs text-forest-100/80" id="liveBalanceDesc">Weiterverkauf: Null-Null-Spiel für dich persönlich.</div>
-                    <div class="text-xl font-bold" id="liveNet">CHF 0.00</div>
+                    <div class="text-xs text-forest-100/85" id="liveBalanceDesc">Weiterverkauf: Null-Null-Spiel für dich persönlich.</div>
+                    <div class="text-xl font-bold font-mono" id="liveNet">CHF 0.00</div>
                 </div>
 
                 <div class="flex justify-end gap-3">
@@ -474,9 +509,9 @@
 
     <!-- ==================== MODAL: DOKUMENT (RECHNUNG / ABSCHUSSMELDUNG) ==================== -->
     <div id="docModal" class="hidden fixed inset-0 z-50 bg-forest-950/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-earth-200 overflow-hidden">
-            <div class="p-6" id="printArea"></div>
-            <div class="bg-earth-50 px-6 py-3 flex justify-end gap-3 border-t border-earth-200">
+        <div class="bg-white w-full max-w-3xl rounded-2xl shadow-2xl border border-earth-200 overflow-hidden my-auto">
+            <div class="p-6 sm:p-8" id="printArea"></div>
+            <div class="bg-earth-50 px-6 py-3 flex justify-end gap-3 border-t border-earth-200 no-print">
                 <button onclick="document.getElementById('docModal').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-earth-200 text-sm font-semibold">Schliessen</button>
                 <button onclick="window.print()" class="px-5 py-2 rounded-xl bg-forest-900 text-gold-400 text-sm font-semibold">Als PDF drucken / speichern</button>
             </div>
@@ -488,6 +523,14 @@
     <script>
         const STORAGE_KEY = 'jg_precht_full_v2';
         const DEFAULT_CENTER = [47.02, 9.39];
+
+        // Schlichter Text-Briefkopf (ohne Logo-Bild)
+        const PRECHT_LOGO_SVG = `
+            <div class="text-center border-b-2 border-[#1b3a2b] pb-2">
+                <div class="text-lg font-bold tracking-[0.2em] uppercase text-[#1b3a2b]">Jagdgesellschaft Precht</div>
+                <div class="text-xs text-[#594e43]">Revier 65 • 8887 Mels</div>
+            </div>
+        `;
 
         // Google Drive OAuth Client-ID (fest hinterlegt)
         const GOOGLE_CLIENT_ID = '757821056013-u0te6ribfm81u98p0e76q9p4gef93tc2.apps.googleusercontent.com';
@@ -791,6 +834,18 @@
             scheduleDriveSync();
         }
 
+        function deleteHarvest(id) {
+            const h = harvests.find(x => x.id === id);
+            if (!h) return;
+            const dateStr = (h.datetime || '').slice(0, 10).split('-').reverse().join('.');
+            const label = `${h.species}${h.animalClass ? ' (' + h.animalClass + ')' : ''} vom ${dateStr}`;
+            if (!confirm(`Möchtest du den Eintrag «${label}» wirklich endgültig löschen?`)) return;
+            harvests = harvests.filter(x => x.id !== id);
+            saveData();
+            renderAll();
+            showToast('Wildbucheintrag gelöscht.');
+        }
+
         function resetDemoData() {
             harvests = JSON.parse(JSON.stringify(DEFAULT_DATA));
             saveData();
@@ -808,14 +863,34 @@
             renderAll();
         }
 
-        function getPersonalNet(h) {
-            if (!h.selfUse) return 0;
-            const costs = (parseFloat(h.jgTotal) || 0) + (parseFloat(h.costButcher) || 0) + (parseFloat(h.costVacuum) || 0) + (parseFloat(h.costProcessing) || 0);
-            return (parseFloat(h.personalRevenue) || 0) - costs;
+        function populateYearDropdown() {
+            const sel = document.getElementById('globalYearFilter');
+            if (!sel) return;
+            const years = new Set(['2026', '2027']);
+            harvests.forEach(h => {
+                if (h.datetime && h.datetime.length >= 4) {
+                    const y = h.datetime.slice(0, 4);
+                    if (/^\d{4}$/.test(y)) years.add(y);
+                }
+            });
+            const sortedYears = Array.from(years).sort((a, b) => b.localeCompare(a));
+            sel.innerHTML = sortedYears.map(y => `<option value="${y}">${y}</option>`).join('') + `<option value="all">Alle Jahre</option>`;
+            if (currentYear !== 'all' && !years.has(currentYear)) currentYear = '2026';
+            sel.value = currentYear;
         }
 
         function isJgPaid(h) {
             return !!(h.invoiceHandedOver || h.paidTransfer);
+        }
+
+        function getPersonalNet(h) {
+            if (!h || !h.selfUse) return 0;
+            const jg = parseFloat(h.jgTotal) || 0;
+            const b = parseFloat(h.costButcher) || 0;
+            const v = parseFloat(h.costVacuum) || 0;
+            const p = parseFloat(h.costProcessing) || 0;
+            const rev = parseFloat(h.personalRevenue) || 0;
+            return rev - (jg + b + v + p);
         }
 
         function getCategoryLabel(h) {
@@ -850,6 +925,7 @@
         }
 
         function renderAll() {
+            populateYearDropdown();
             renderDashboard();
             renderList();
             if (!document.getElementById('tab-map').classList.contains('hidden')) renderOverviewMap();
@@ -934,7 +1010,12 @@
 
         function renderList() {
             const q = (document.getElementById('listSearch').value || '').toLowerCase();
-            const data = getYearData().filter(h => !q || (h.locationName + h.buyer + h.species + h.animalClass).toLowerCase().includes(q));
+            // Chronologisch durchnummerieren (ältester = 1)
+            const sortedAsc = [...getYearData()].sort((a, b) => (a.datetime || '').localeCompare(b.datetime || ''));
+            const numMap = {};
+            sortedAsc.forEach((h, idx) => { numMap[h.id] = idx + 1; });
+
+            const data = getYearData().filter(h => !q || (h.locationName + h.buyer + h.species + h.animalClass + String(numMap[h.id])).toLowerCase().includes(q));
             data.sort((a, b) => (b.datetime || '').localeCompare(a.datetime || ''));
 
             document.getElementById('harvestTableBody').innerHTML = data.map(h => {
@@ -945,8 +1026,10 @@
                         ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">${h.paidTransfer ? 'Überwiesen' : 'Rechnung übergeben'}</span>`
                         : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-earth-100 text-earth-700">Offen</span>`);
                 const net = getPersonalNet(h);
+                const nr = numMap[h.id];
                 return `
                     <tr class="hover:bg-earth-50/70">
+                        <td class="py-3 px-3 text-center font-mono text-xs font-bold text-forest-900">${nr}</td>
                         <td class="py-3 px-4 whitespace-nowrap text-xs font-medium">${dateStr}</td>
                         <td class="py-3 px-4"><div class="font-semibold text-forest-900">${h.species}</div><div class="text-xs text-earth-700">${h.animalClass || ''}</div></td>
                         <td class="py-3 px-4 text-xs">${h.locationName || '–'}</td>
@@ -963,6 +1046,7 @@
                             <button onclick="openHarvestModal('${h.id}')" title="Bearbeiten" class="p-1.5 rounded-lg hover:bg-forest-100 text-forest-900"><i data-lucide="pencil" class="w-4 h-4"></i></button>
                             <button onclick="openReportDoc('${h.id}')" title="Abschussmeldung PDF" class="p-1.5 rounded-lg hover:bg-gold-100 text-gold-600"><i data-lucide="clipboard-list" class="w-4 h-4"></i></button>
                             <button onclick="openInvoiceDoc('${h.id}')" title="Käufer-Rechnung" class="p-1.5 rounded-lg hover:bg-emerald-100 text-emerald-700"><i data-lucide="receipt" class="w-4 h-4"></i></button>
+                            <button onclick="deleteHarvest('${h.id}')" title="Eintrag löschen" class="p-1.5 rounded-lg hover:bg-red-100 text-red-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                         </td>
                     </tr>
                 `;
@@ -1018,18 +1102,50 @@
             overviewHochsitzeLayer.clearLayers();
             HOCHSITZE.forEach(s => {
                 const [lat, lng] = lv95ToWgs84(s.e, s.n);
-                L.circleMarker([lat, lng], { radius: 5, color: '#1b3a2b', fillColor: '#d4b36a', fillOpacity: 0.95, weight: 1.5 })
-                    .bindTooltip(`${s.name} (${s.art})`, { direction: 'top' })
+                L.circleMarker([lat, lng], { radius: 6, color: '#1b3a2b', fillColor: '#d4b36a', fillOpacity: 0.95, weight: 1.5 })
+                    .bindTooltip(`${s.name}`, { direction: 'top' })
+                    .bindPopup(`
+                        <div class="text-xs space-y-1 min-w-[160px]">
+                            <div class="font-bold text-[#1b3a2b] text-sm">${s.name}</div>
+                            <div><strong>Einrichtung:</strong> ${s.art}</div>
+                            <div class="text-[#594e43] font-mono text-[11px]">LV95: ${s.e} / ${s.n}</div>
+                        </div>
+                    `)
                     .addTo(overviewHochsitzeLayer);
             });
 
             overviewHarvestsLayer.clearLayers();
-            getYearData().forEach(h => {
-                const pos = resolveHarvestLatLng(h);
-                if (!pos) return;
+            // Chronologisch durchnummerieren (ältester = 1)
+            const yearData = [...getYearData()].sort((a, b) => (a.datetime || '').localeCompare(b.datetime || ''));
+            const coordBuckets = {};
+            yearData.forEach((h, idx) => {
+                const nr = idx + 1;
+                const hasPin = h.lat !== null && h.lat !== undefined && h.lng !== null && h.lng !== undefined && !isNaN(parseFloat(h.lat)) && !isNaN(parseFloat(h.lng));
+                let pos = resolveHarvestLatLng(h, 0);
+                // Falls mehrere Pins exakt identisch liegen (z. B. gleicher Ort/Hochsitz), leicht auffächern damit alle sichtbar & anklickbar bleiben
+                const key = pos[0].toFixed(5) + ',' + pos[1].toFixed(5);
+                const count = coordBuckets[key] || 0;
+                coordBuckets[key] = count + 1;
+                if (count > 0 && !hasPin) {
+                    pos = resolveHarvestLatLng(h, count);
+                } else if (count > 0 && hasPin) {
+                    const angle = count * 2.399963;
+                    const radius = 0.00018 * Math.sqrt(count);
+                    pos = [pos[0] + Math.sin(angle) * radius, pos[1] + Math.cos(angle) * radius];
+                }
                 const d = (h.datetime || '').slice(0, 10).split('-').reverse().join('.');
-                L.circleMarker(pos, { radius: 7, color: '#ffffff', fillColor: '#dc2626', fillOpacity: 0.95, weight: 2 })
-                    .bindPopup(`<strong>${h.species}</strong> (${h.animalClass || ''})<br>Datum: ${d}<br>Ort: ${h.locationName || '–'}<br>Abnehmer: ${h.buyer || '–'}`)
+                const pinInfo = hasPin ? 'Gesetzter Pin' : 'Automatisch (Ort/Hochsitz)';
+                const buyerText = h.buyer ? h.buyer : '–';
+                const tooltipHtml = `<span class="font-semibold text-[#1b3a2b]">${d.slice(0, 5)}</span> · <span class="text-[#594e43]">${h.species}</span>`;
+                const icon = L.divIcon({
+                    className: 'harvest-num-icon',
+                    html: `${nr}`,
+                    iconSize: [20, 20],
+                    iconAnchor: [10, 10]
+                });
+                L.marker(pos, { icon })
+                    .bindTooltip(tooltipHtml, { permanent: true, direction: 'top', offset: [0, -10], className: 'harvest-label' })
+                    .bindPopup(`<strong>#${nr} ${h.species}</strong> (${h.animalClass || ''})<br>Datum: ${d}<br>Ort: ${h.locationName || '–'}<br>Abnehmer: ${buyerText}<br><span style="font-size:11px;color:#594e43;">${pinInfo}</span>`)
                     .addTo(overviewHarvestsLayer);
             });
         }
@@ -1065,6 +1181,7 @@
                     document.getElementById('f_species').value = h.species || 'Rotwild';
                     document.getElementById('f_sex').value = h.sex || 'Männlich';
                     document.getElementById('f_class').value = h.animalClass || '';
+                    document.getElementById('f_isKitz').checked = !!h.isKitz || (h.animalClass || '').toLowerCase().includes('kitz');
                     document.getElementById('f_locationName').value = h.locationName || '';
                     document.getElementById('f_weight').value = h.weight || 0;
                     document.getElementById('f_soldWeight').value = h.soldWeight || 0;
@@ -1086,8 +1203,10 @@
             } else {
                 document.getElementById('modalTitle').textContent = 'Neuen Abschuss erfassen';
                 document.getElementById('f_datetime').value = new Date().toISOString().slice(0, 16);
+                document.getElementById('f_isKitz').checked = false;
                 document.getElementById('v_sale').checked = true;
             }
+            onSpeciesOrClassChange();
             toggleSelfUseFields();
             document.getElementById('harvestModal').classList.remove('hidden');
 
@@ -1138,19 +1257,100 @@
         }
 
         function calcJgTotal() {
-            const w = parseFloat(document.getElementById('f_soldWeight').value) || 0;
-            const p = parseFloat(document.getElementById('f_pricePerKg').value) || 0;
-            document.getElementById('f_jgTotal').value = (w * p).toFixed(2);
+            const sp = document.getElementById('f_species').value;
+            const cls = (document.getElementById('f_class').value || '').toLowerCase();
+            const isSelf = document.getElementById('v_self').checked;
+            const isKitz = (document.getElementById('f_isKitz') && document.getElementById('f_isKitz').checked) || cls.includes('kitz');
+            const isJaehrling = cls.includes('jährling') || cls.includes('jaehrling');
+
+            // Pauschale Eigenbedarf-Preise (*) gemäss Preistabelle Jagdgesellschaft Precht
+            let fixedTotal = null;
+            if (isSelf) {
+                if (sp === 'Reh' && isKitz) fixedTotal = 30.00;
+                else if (sp === 'Gams' && isKitz) fixedTotal = 30.00;
+                else if (sp === 'Gams' && isJaehrling) fixedTotal = 50.00;
+                else if (sp === 'Steinwild' && isJaehrling) fixedTotal = 30.00;
+            }
+
+            if (fixedTotal !== null) {
+                document.getElementById('f_jgTotal').value = fixedTotal.toFixed(2);
+            } else {
+                const w = parseFloat(document.getElementById('f_soldWeight').value) || 0;
+                const p = parseFloat(document.getElementById('f_pricePerKg').value) || 0;
+                document.getElementById('f_jgTotal').value = (w * p).toFixed(2);
+            }
             updateLiveBalance();
+        }
+
+        function onSpeciesOrClassChange() {
+            const sp = document.getElementById('f_species').value;
+            const cls = (document.getElementById('f_class').value || '').toLowerCase();
+            const isKitzEl = document.getElementById('f_isKitz');
+            const kitzWrapper = document.getElementById('f_kitzWrapper');
+            const w = parseFloat(document.getElementById('f_weight').value) || 0;
+            const soldW = parseFloat(document.getElementById('f_soldWeight').value) || w;
+            const priceEl = document.getElementById('f_pricePerKg');
+
+            // Kitz-Checkbox nur bei Reh/Gams relevant (sonst ausblenden/zurücksetzen)
+            const canBeKitz = (sp === 'Reh' || sp === 'Gams');
+            if (kitzWrapper) kitzWrapper.classList.toggle('hidden', !canBeKitz);
+            if (!canBeKitz && isKitzEl) isKitzEl.checked = false;
+            const isKitz = (isKitzEl && isKitzEl.checked) || cls.includes('kitz');
+
+            // Exakte Wildbretpreise Jagdgesellschaft Precht
+            if (sp === 'Rotwild') {
+                priceEl.value = '10.00';
+            } else if (sp === 'Reh') {
+                priceEl.value = soldW >= 11 ? '12.00' : '10.00';
+            } else if (sp === 'Gams') {
+                priceEl.value = '8.00';
+            } else if (sp === 'Steinwild') {
+                priceEl.value = '9.00';
+            } else {
+                priceEl.value = '0.00';
+            }
+
+            // Bannholz-Metzgerei-Tarife live mitrechnen, sofern Eigenbedarf / Vermarktung aktiv
+            const showSelf = document.getElementById('v_self').checked || document.getElementById('v_via_me').checked;
+            if (showSelf) {
+                let b = 0, v = 0;
+                if (sp === 'Reh') {
+                    b = isKitz ? 45 : 60;
+                    v = isKitz ? 10 : 20;
+                } else if (sp === 'Gams') {
+                    if (isKitz) { b = 45; v = 10; }
+                    else if (w < 20) { b = 60; v = 20; }
+                    else { b = 75; v = 25; }
+                } else if (sp === 'Rotwild' && w > 0) {
+                    if (w < 45) { b = w * 3.0; v = 30; }
+                    else if (w <= 85) { b = w * 2.6; v = 40; }
+                    else { b = w * 2.2; v = 50; }
+                } else if (sp === 'Steinwild' && w > 0) {
+                    b = w < 30 ? 75 : w * 3.0;
+                    v = w < 30 ? 20 : 25;
+                }
+                document.getElementById('f_costButcher').value = b.toFixed(2);
+                document.getElementById('f_costVacuum').value = v.toFixed(2);
+            }
+
+            calcJgTotal();
         }
 
         function applyBannholzTariff() {
             const sp = document.getElementById('f_species').value;
+            const cls = (document.getElementById('f_class').value || '').toLowerCase();
+            const isKitzEl = document.getElementById('f_isKitz');
+            const isKitz = (isKitzEl && isKitzEl.checked) || cls.includes('kitz');
             const w = parseFloat(document.getElementById('f_weight').value) || 0;
             let b = 0, v = 0;
-            if (sp === 'Reh') { b = w < 12 ? 45 : 60; v = w < 12 ? 10 : 20; }
-            else if (sp === 'Gams') { b = w < 12 ? 45 : (w < 20 ? 60 : 75); v = w < 12 ? 10 : (w < 20 ? 20 : 25); }
-            else if (sp === 'Rotwild') {
+            if (sp === 'Reh') {
+                b = isKitz ? 45 : 60;
+                v = isKitz ? 10 : 20;
+            } else if (sp === 'Gams') {
+                if (isKitz) { b = 45; v = 10; }
+                else if (w < 20) { b = 60; v = 20; }
+                else { b = 75; v = 25; }
+            } else if (sp === 'Rotwild') {
                 if (w < 45) { b = w * 3.0; v = 30; }
                 else if (w <= 85) { b = w * 2.6; v = 40; }
                 else { b = w * 2.2; v = 50; }
@@ -1164,7 +1364,7 @@
         function toggleSelfUseFields() {
             const show = document.getElementById('v_self').checked || document.getElementById('v_via_me').checked;
             document.getElementById('selfUseSection').classList.toggle('hidden', !show);
-            updateLiveBalance();
+            calcJgTotal();
         }
 
         function updateLiveBalance() {
@@ -1174,23 +1374,46 @@
             const v = parseFloat(document.getElementById('f_costVacuum').value) || 0;
             const p = parseFloat(document.getElementById('f_costProcessing').value) || 0;
             const rev = parseFloat(document.getElementById('f_personalRevenue').value) || 0;
-            const net = rev - (jg + b + v + p);
-            document.getElementById('liveBalanceDesc').textContent = isSelf ? 'Eigenbedarf: Erlös minus JG, Zerlegen, Vakuumieren & Weiterverarb.' : 'Weiterverkauf / Vermarktung: Null-Null-Spiel für dich persönlich.';
-            document.getElementById('liveNet').textContent = isSelf ? formatCHF(net) : 'CHF 0.00';
+            const settled = document.getElementById('f_invoiceHandedOver').checked || document.getElementById('f_paidTransfer').checked;
+            const descEl = document.getElementById('liveBalanceDesc');
+            const netEl = document.getElementById('liveNet');
+
+            if (isSelf) {
+                const net = rev - (jg + b + v + p);
+                descEl.textContent = 'Eigenbedarf: Erlös minus JG, Zerlegen, Vakuumieren & Weiterverarb.';
+                netEl.textContent = (net < 0 ? '-' : '') + formatCHF(Math.abs(net));
+                netEl.className = 'text-xl font-bold font-mono ' + (net < 0 ? 'text-red-300' : 'text-emerald-300');
+            } else if (!settled && jg > 0) {
+                descEl.textContent = 'Offene Schuld an JG (bis «Rechnung übergeben» oder «Geld an JG überwiesen» aktiv ist):';
+                netEl.textContent = '-' + formatCHF(jg);
+                netEl.className = 'text-xl font-bold font-mono text-red-300';
+            } else {
+                descEl.textContent = settled
+                    ? 'Ausgeglichen: Rechnung übergeben / an JG überwiesen.'
+                    : 'Weiterverkauf / Vermarktung: Null-Null-Spiel für dich persönlich.';
+                netEl.textContent = 'CHF 0.00';
+                netEl.className = 'text-xl font-bold font-mono text-emerald-300';
+            }
         }
 
         function saveHarvest(e) {
             e.preventDefault();
             const editId = document.getElementById('editId').value;
+            const markerPos = pickerMarker ? pickerMarker.getLatLng() : null;
+            const rawLat = parseFloat(document.getElementById('f_lat').value);
+            const rawLng = parseFloat(document.getElementById('f_lng').value);
+            const finalLat = !isNaN(rawLat) ? rawLat : (markerPos ? markerPos.lat : null);
+            const finalLng = !isNaN(rawLng) ? rawLng : (markerPos ? markerPos.lng : null);
             const entry = {
                 id: editId || 'h-' + Date.now(),
                 datetime: document.getElementById('f_datetime').value,
                 species: document.getElementById('f_species').value,
                 sex: document.getElementById('f_sex').value,
                 animalClass: document.getElementById('f_class').value.trim(),
+                isKitz: document.getElementById('f_isKitz').checked,
                 locationName: document.getElementById('f_locationName').value.trim(),
-                lat: parseFloat(document.getElementById('f_lat').value) || null,
-                lng: parseFloat(document.getElementById('f_lng').value) || null,
+                lat: finalLat,
+                lng: finalLng,
                 weight: parseFloat(document.getElementById('f_weight').value) || 0,
                 soldWeight: parseFloat(document.getElementById('f_soldWeight').value) || 0,
                 pricePerKg: parseFloat(document.getElementById('f_pricePerKg').value) || 0,
@@ -1215,43 +1438,207 @@
             } else harvests.push(entry);
             saveData();
             closeHarvestModal();
+            populateYearDropdown();
             renderAll();
             showToast('Abschuss gespeichert.');
         }
 
+        // ==================== ORIGINAL-LAYOUT: ABSCHUSSMELDUNG ====================
         function openReportDoc(id) {
             const h = harvests.find(x => x.id === id);
             if (!h) return;
             const d = (h.datetime || '').slice(0, 10).split('-').reverse().join('.');
             const t = (h.datetime || '').slice(11, 16);
+            const isRotwild = (h.species || '').toLowerCase() === 'rotwild';
+            const artText = h.animalClass || h.species || '';
+            const priceStr = (parseFloat(h.pricePerKg) || 0).toFixed(2);
+            const totalStr = (parseFloat(h.jgTotal) || 0).toFixed(2);
+
             document.getElementById('printArea').innerHTML = `
-                <div class="flex items-center gap-3 border-b-2 border-forest-900 pb-3 mb-4">
-                    <img src="Logo Precht.jpg" onerror="this.onerror=null;this.src='https://placehold.co/56x56/1b3a2b/d4b36a?text=JP'" class="w-14 h-14 rounded-lg object-cover">
-                    <div><h2 class="text-xl font-bold text-forest-900">Jagdverein Precht</h2><p class="text-xs text-earth-700">Abschussmeldung Revier PRECHT • Jagdjahr 2026</p></div>
-                </div>
-                <div class="grid grid-cols-2 gap-3 text-sm mb-4">
-                    <div><strong>Pächter:</strong> Ivo Pfiffner</div>
-                    <div><strong>Abschussdatum:</strong> ${d}</div>
-                    <div><strong>Abschusszeit:</strong> ${t} Uhr</div>
-                    <div><strong>Erlegt / Ort:</strong> ${h.locationName || '–'}</div>
-                </div>
-                <div class="border border-earth-200 rounded-xl p-4 text-sm space-y-2 mb-4">
-                    <div><strong>${h.species}:</strong> ${h.animalClass || ''} (${h.sex || ''})</div>
-                    <div><strong>Gewicht ohne Haupt:</strong> ${h.weight || 0} kg</div>
-                    <div><strong>Verkaufsgewicht:</strong> ${h.soldWeight || 0} kg à CHF ${(parseFloat(h.pricePerKg)||0).toFixed(2)} = <strong>${formatCHF(h.jgTotal)}</strong></div>
-                    <div><strong>Verkauft an:</strong> ${h.buyer || '–'}</div>
-                </div>
-                <div class="text-xs text-earth-700 border-t border-earth-200 pt-3"><strong>Bemerkung:</strong> ${h.notes || '–'}</div>
-                <div class="mt-6 pt-3 border-t border-earth-200">
-                    <div class="flex items-center justify-between text-xs mb-1">
-                        <span>Mels, ${d} &nbsp;–&nbsp; <strong>Unterschrift / Visum:</strong></span>
-                        <button type="button" onclick="clearSignature()" class="text-gold-600 hover:underline font-medium">Unterschrift löschen</button>
+                <div class="font-sans text-[#1f2324] space-y-5">
+                    <div class="mb-2">${PRECHT_LOGO_SVG}</div>
+
+                    <div class="text-center border-b-2 border-[#1f2324] pb-2">
+                        <h2 class="text-lg sm:text-xl font-bold tracking-wide">Abschussmeldung Revier PRECHT Jagdjahr 2026</h2>
                     </div>
-                    <canvas id="signatureCanvas" width="520" height="110" class="w-full max-w-md h-[110px] border border-earth-200 rounded-xl bg-white touch-none cursor-crosshair"></canvas>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3 text-sm pt-2">
+                        <div class="flex items-baseline gap-2 border-b border-dotted border-gray-500 pb-0.5">
+                            <span class="font-semibold shrink-0">PÄCHTER :</span>
+                            <span class="font-medium">Ivo Pfiffner</span>
+                        </div>
+                        <div class="flex items-baseline gap-2 border-b border-dotted border-gray-500 pb-0.5">
+                            <span class="font-semibold shrink-0">Abschussdatum:</span>
+                            <span class="font-medium">${d}</span>
+                        </div>
+                        <div class="flex items-baseline gap-2 border-b border-dotted border-gray-500 pb-0.5">
+                            <span class="font-semibold shrink-0">JAGDGAST :</span>
+                            <span class="font-medium">–</span>
+                        </div>
+                        <div class="flex items-baseline gap-2 border-b border-dotted border-gray-500 pb-0.5">
+                            <span class="font-semibold shrink-0">Abschusszeit:</span>
+                            <span class="font-medium">${t} Uhr</span>
+                        </div>
+                    </div>
+
+                    <!-- Block Rotwild -->
+                    <div class="pt-4 space-y-2.5 text-sm">
+                        <div class="grid grid-cols-12 gap-2 items-baseline">
+                            <div class="col-span-7 flex items-baseline gap-2">
+                                <span class="font-bold shrink-0">Rotwild:</span>
+                                <span>Art:</span>
+                                <span class="flex-1 border-b border-gray-600 px-1 font-medium min-h-[20px]">${isRotwild ? artText : ''}</span>
+                            </div>
+                            <div class="col-span-5 flex items-baseline gap-2">
+                                <span>Alter:</span>
+                                <span class="flex-1 border-b border-gray-600 px-1 font-medium min-h-[20px]">${isRotwild ? (h.animalClass || '') : ''}</span>
+                            </div>
+                        </div>
+                        <div class="flex items-baseline gap-2">
+                            <span>Gewicht <strong>ohne Haupt:</strong></span>
+                            <span class="w-24 border-b border-dotted border-gray-600 text-center font-medium min-h-[20px]">${isRotwild ? (h.weight || 0) : ''}</span>
+                            <span>kg</span>
+                        </div>
+                        <div class="flex flex-wrap items-baseline gap-2">
+                            <span>Verkaufsgewicht:</span>
+                            <span class="w-20 border-b border-dotted border-gray-600 text-center font-medium min-h-[20px]">${isRotwild ? (h.soldWeight || 0) : ''}</span>
+                            <span>kg à</span>
+                            <span class="w-20 border-b border-gray-600 text-center font-medium min-h-[20px]">${isRotwild ? priceStr : ''}</span>
+                            <span>Fr. &nbsp; Erlös:</span>
+                            <span class="w-28 border-b border-gray-600 text-center font-semibold min-h-[20px]">${isRotwild ? totalStr : ''}</span>
+                            <span>Fr.</span>
+                        </div>
+                        <div class="grid grid-cols-12 gap-2 items-baseline">
+                            <div class="col-span-7 flex items-baseline gap-2">
+                                <span class="shrink-0">Verkauft an:</span>
+                                <span class="flex-1 border-b border-gray-600 px-1 font-medium min-h-[20px]">${isRotwild ? (h.buyer || '') : ''}</span>
+                            </div>
+                            <div class="col-span-5 flex items-baseline gap-2">
+                                <span class="shrink-0">Erlegt; Ort:</span>
+                                <span class="flex-1 border-b border-gray-600 px-1 font-medium min-h-[20px]">${isRotwild ? (h.locationName || '') : ''}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Block Übriges Wild -->
+                    <div class="pt-4 space-y-2.5 text-sm border-t border-gray-200">
+                        <div class="grid grid-cols-12 gap-2 items-baseline">
+                            <div class="col-span-7 flex items-baseline gap-2">
+                                <span class="font-bold shrink-0">Übriges Wild:</span>
+                                <span>Art:</span>
+                                <span class="flex-1 border-b border-gray-600 px-1 font-medium min-h-[20px]">${!isRotwild ? h.species : ''}</span>
+                            </div>
+                            <div class="col-span-5 flex items-baseline gap-2">
+                                <span>Alter:</span>
+                                <span class="flex-1 border-b border-gray-600 px-1 font-medium min-h-[20px]">${!isRotwild ? (h.animalClass || '') : ''}</span>
+                            </div>
+                        </div>
+                        <div class="flex items-baseline gap-2">
+                            <span>Gewicht <strong>ohne Haupt:</strong></span>
+                            <span class="w-24 border-b border-dotted border-gray-600 text-center font-medium min-h-[20px]">${!isRotwild ? (h.weight || 0) : ''}</span>
+                            <span>kg</span>
+                        </div>
+                        <div class="flex flex-wrap items-baseline gap-2">
+                            <span>Verkaufsgewicht:</span>
+                            <span class="w-20 border-b border-dotted border-gray-600 text-center font-medium min-h-[20px]">${!isRotwild ? (h.soldWeight || 0) : ''}</span>
+                            <span>kg à</span>
+                            <span class="w-20 border-b border-gray-600 text-center font-medium min-h-[20px]">${!isRotwild ? priceStr : ''}</span>
+                            <span>Fr. &nbsp; Erlös:</span>
+                            <span class="w-28 border-b border-gray-600 text-center font-semibold min-h-[20px]">${!isRotwild ? totalStr : ''}</span>
+                            <span>Fr.</span>
+                        </div>
+                        ${!isRotwild ? `
+                        <div class="grid grid-cols-12 gap-2 items-baseline">
+                            <div class="col-span-7 flex items-baseline gap-2">
+                                <span class="shrink-0">Verkauft an:</span>
+                                <span class="flex-1 border-b border-gray-600 px-1 font-medium min-h-[20px]">${h.buyer || ''}</span>
+                            </div>
+                            <div class="col-span-5 flex items-baseline gap-2">
+                                <span class="shrink-0">Erlegt; Ort:</span>
+                                <span class="flex-1 border-b border-gray-600 px-1 font-medium min-h-[20px]">${h.locationName || ''}</span>
+                            </div>
+                        </div>` : ''}
+                    </div>
+
+                    <!-- Bemerkung -->
+                    <div class="pt-3 text-sm space-y-1">
+                        <div class="font-semibold">Bemerkung:</div>
+                        <div class="border-b border-gray-600 min-h-[24px] px-1 text-gray-800">${h.notes || ''}</div>
+                    </div>
+
+                    <!-- Unterschrift -->
+                    <div class="pt-4">
+                        <div class="flex items-center justify-between text-xs mb-1">
+                            <span>Mels, <strong>${d}</strong> &nbsp;–&nbsp; <strong>Vis.:</strong></span>
+                            <button type="button" onclick="clearSignature()" class="text-gold-600 hover:underline font-medium no-print">Unterschrift löschen</button>
+                        </div>
+                        <canvas id="signatureCanvas" width="520" height="96" class="w-full max-w-md h-[96px] border-b-2 border-dotted border-gray-500 bg-white touch-none cursor-crosshair"></canvas>
+                    </div>
                 </div>
             `;
             document.getElementById('docModal').classList.remove('hidden');
             setTimeout(initSignaturePad, 50);
+        }
+
+        // ==================== ORIGINAL-LAYOUT: RECHNUNG MIT BANKANGABEN ====================
+        function openInvoiceDoc(id) {
+            const h = harvests.find(x => x.id === id);
+            if (!h) return;
+            const d = (h.datetime || '').slice(0, 10).split('-').reverse().join('.');
+            const priceStr = (parseFloat(h.pricePerKg) || 0).toFixed(2);
+            const totalStr = (parseFloat(h.jgTotal) || 0).toFixed(2);
+            const metzgereiText = h.selfUse || h.viaMe || (parseFloat(h.costButcher) || 0) > 0
+                ? 'Metzgerei Bannholz'
+                : '–';
+
+            document.getElementById('printArea').innerHTML = `
+                <div class="font-sans text-[#1f2324] space-y-6">
+                    <div class="mb-2">${PRECHT_LOGO_SVG}</div>
+
+                    <table class="w-full text-sm border-collapse">
+                        <tbody>
+                            <tr class="border-b border-gray-300">
+                                <td class="py-2.5 pr-4 font-bold w-48 align-bottom">Rechnung für:</td>
+                                <td class="py-2.5 border-b border-dotted border-gray-600 font-semibold text-base align-bottom">${h.buyer || '–'}</td>
+                            </tr>
+                            <tr class="border-b border-gray-300">
+                                <td class="py-2.5 pr-4 font-semibold align-bottom">Pächter:</td>
+                                <td class="py-2.5 border-b border-dotted border-gray-600 align-bottom">Ivo Pfiffner</td>
+                            </tr>
+                            <tr class="border-b border-gray-300">
+                                <td class="py-2.5 pr-4 font-semibold align-bottom">Wildart:</td>
+                                <td class="py-2.5 border-b border-dotted border-gray-600 align-bottom">${h.species}${h.animalClass ? ', ' + h.animalClass : ''}</td>
+                            </tr>
+                            <tr class="border-b border-gray-300">
+                                <td class="py-2.5 pr-4 font-semibold align-bottom">Lieferdatum:</td>
+                                <td class="py-2.5 border-b border-dotted border-gray-600 align-bottom">${d}</td>
+                            </tr>
+                            <tr class="border-b border-gray-300">
+                                <td class="py-2.5 pr-4 font-semibold align-bottom">Metzgerei:</td>
+                                <td class="py-2.5 border-b border-dotted border-gray-600 align-bottom">${metzgereiText}</td>
+                            </tr>
+                            <tr>
+                                <td class="py-2.5 pr-4 font-semibold align-bottom">Verkaufsgew./ - preis:</td>
+                                <td class="py-2.5 border-b border-dotted border-gray-600 align-bottom">
+                                    <span class="font-bold font-mono">${h.soldWeight || 0}</span> kg à
+                                    <span class="font-bold font-mono">${priceStr}</span> Fr. &nbsp;=&nbsp;
+                                    <span class="font-bold font-mono text-base">${totalStr} Fr.</span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    <!-- Bankangaben -->
+                    <div class="pt-6 border-t border-gray-300 text-sm space-y-1">
+                        <div class="font-bold text-forest-900">Zahlungsinformationen / Bankverbindung:</div>
+                        <div><strong>Konto / IBAN:</strong> <span class="font-mono font-semibold">CH71 8080 8003 4159 1222 0</span></div>
+                        <div><strong>Begünstigter:</strong> Jagdgesellschaft Precht, 8887 Mels</div>
+                        <div><strong>Zahlbar durch:</strong> ${h.buyer || '–'}</div>
+                        <div><strong>Betrag:</strong> <span class="font-mono font-bold">CHF ${totalStr}</span> &nbsp;(Zahlbar innerhalb von 30 Tagen)</div>
+                    </div>
+                </div>
+            `;
+            document.getElementById('docModal').classList.remove('hidden');
         }
 
         function initSignaturePad() {
@@ -1294,63 +1681,32 @@
             const d = new Date().toLocaleDateString('de-CH');
             const total = (parseFloat(h.costButcher) || 0) + (parseFloat(h.costVacuum) || 0);
             document.getElementById('printArea').innerHTML = `
-                <div class="flex items-center gap-3 border-b-2 border-forest-900 pb-3 mb-4">
-                    <img src="Logo Precht.jpg" onerror="this.onerror=null;this.src='https://placehold.co/56x56/1b3a2b/d4b36a?text=JP'" class="w-14 h-14 rounded-lg object-cover">
-                    <div>
-                        <h2 class="text-xl font-bold text-forest-900">Jagdverein Precht</h2>
-                        <p class="text-xs text-earth-700">Quittung / Empfangsbestätigung Metzger</p>
+                <div class="font-sans text-[#1f2324] space-y-5">
+                    <div class="mb-2">${PRECHT_LOGO_SVG}</div>
+                    <div class="text-center border-b-2 border-forest-900 pb-2">
+                        <h2 class="text-lg font-bold text-forest-900">Quittung / Empfangsbestätigung Metzger</h2>
                     </div>
-                </div>
-                <div class="text-sm space-y-2 mb-4">
-                    <div><strong>Wildart:</strong> ${h.species} (${h.animalClass || ''})</div>
-                    <div><strong>Verwertung:</strong> ${h.selfUse ? 'Eigenbedarf' : (h.viaMe ? 'Vermarktung über mich' : h.buyer || '–')}</div>
-                    <div class="p-3 rounded-xl bg-earth-50 border border-earth-200 space-y-1">
-                        <div class="flex justify-between"><span>Zerlegen:</span><strong class="font-mono">${formatCHF(h.costButcher)}</strong></div>
-                        <div class="flex justify-between"><span>Vakuumieren:</span><strong class="font-mono">${formatCHF(h.costVacuum)}</strong></div>
-                        <div class="flex justify-between border-t border-earth-200 pt-1 text-base"><span>Total erhalten:</span><strong class="font-mono text-forest-900">${formatCHF(total)}</strong></div>
+                    <div class="text-sm space-y-2 mb-4">
+                        <div><strong>Wildart:</strong> ${h.species} (${h.animalClass || ''})</div>
+                        <div><strong>Verwertung:</strong> ${h.selfUse ? 'Eigenbedarf' : (h.viaMe ? 'Vermarktung über mich' : h.buyer || '–')}</div>
+                        <div class="p-3 rounded-xl bg-earth-50 border border-earth-200 space-y-1">
+                            <div class="flex justify-between"><span>Zerlegen:</span><strong class="font-mono">${formatCHF(h.costButcher)}</strong></div>
+                            <div class="flex justify-between"><span>Vakuumieren:</span><strong class="font-mono">${formatCHF(h.costVacuum)}</strong></div>
+                            <div class="flex justify-between border-t border-earth-200 pt-1 text-base"><span>Total erhalten:</span><strong class="font-mono text-forest-900">${formatCHF(total)}</strong></div>
+                        </div>
+                        <div class="text-xs text-earth-700">Status: <strong>${h.butcherPaid ? 'Barbetrag an Samuel überwiesen' : 'Offen'}</strong></div>
                     </div>
-                    <div class="text-xs text-earth-700">Status: <strong>${h.butcherPaid ? 'Barbetrag an Samuel überwiesen' : 'Offen'}</strong></div>
-                </div>
-                <div class="mt-6 pt-3 border-t border-earth-200">
-                    <div class="flex items-center justify-between text-xs mb-1">
-                        <span>Mels, ${d} &nbsp;–&nbsp; <strong>Unterschrift Samuel (Betrag erhalten):</strong></span>
-                        <button type="button" onclick="clearSignature()" class="text-gold-600 hover:underline font-medium">Unterschrift löschen</button>
+                    <div class="pt-4 border-t border-earth-200">
+                        <div class="flex items-center justify-between text-xs mb-1">
+                            <span>Mels, ${d} &nbsp;–&nbsp; <strong>Unterschrift Samuel (Betrag erhalten):</strong></span>
+                            <button type="button" onclick="clearSignature()" class="text-gold-600 hover:underline font-medium no-print">Unterschrift löschen</button>
+                        </div>
+                        <canvas id="signatureCanvas" width="520" height="96" class="w-full max-w-md h-[96px] border-b-2 border-dotted border-gray-500 bg-white touch-none cursor-crosshair"></canvas>
                     </div>
-                    <canvas id="signatureCanvas" width="520" height="110" class="w-full max-w-md h-[110px] border border-earth-200 rounded-xl bg-white touch-none cursor-crosshair"></canvas>
                 </div>
             `;
             document.getElementById('docModal').classList.remove('hidden');
             setTimeout(initSignaturePad, 50);
-        }
-
-        function openInvoiceDoc(id) {
-            const h = harvests.find(x => x.id === id);
-            if (!h) return;
-            const d = (h.datetime || '').slice(0, 10).split('-').reverse().join('.');
-            document.getElementById('printArea').innerHTML = `
-                <div class="flex items-center justify-between border-b-2 border-forest-900 pb-3 mb-4">
-                    <div class="flex items-center gap-3">
-                        <img src="Logo Precht.jpg" onerror="this.onerror=null;this.src='https://placehold.co/56x56/1b3a2b/d4b36a?text=JP'" class="w-14 h-14 rounded-lg object-cover">
-                        <div><h2 class="text-xl font-bold text-forest-900">Jagdverein Precht</h2><p class="text-xs text-earth-700">Jagdgesellschaft Precht, 8887 Mels</p></div>
-                    </div>
-                    <div class="text-right text-xs"><strong>Wildbret-Rechnung</strong><br>Datum: ${d}</div>
-                </div>
-                <div class="text-sm space-y-2 mb-4">
-                    <div><strong>Rechnung für:</strong> ${h.buyer || '–'}</div>
-                    <div><strong>Pächter:</strong> Ivo Pfiffner</div>
-                    <div><strong>Wildart:</strong> ${h.species} (${h.animalClass || ''})</div>
-                    <div class="p-3 rounded-xl bg-earth-50 border border-earth-200 flex justify-between font-semibold">
-                        <span>${h.soldWeight || 0} kg à CHF ${(parseFloat(h.pricePerKg)||0).toFixed(2)}</span>
-                        <span>${formatCHF(h.jgTotal)}</span>
-                    </div>
-                </div>
-                <div class="p-3 rounded-xl bg-forest-50 border border-forest-800/20 text-xs space-y-1">
-                    <div><strong>Zahlungsverbindung (IBAN):</strong></div>
-                    <div class="font-mono text-sm font-bold text-forest-900">CH71 8080 8003 4159 1222 0</div>
-                    <div>Jagdgesellschaft Precht, 8887 Mels</div>
-                </div>
-            `;
-            document.getElementById('docModal').classList.remove('hidden');
         }
 
         function exportBackupJSON() {
