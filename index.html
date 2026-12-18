@@ -280,10 +280,17 @@
                     <h2 class="text-2xl font-bold text-forest-900">Revierkarte Precht (Nr. 65)</h2>
                     <p class="text-sm text-earth-700">Standard: Swisstopo Luftbild • Exakter LV95-Perimeter • 49 Hochsitze &amp; alle Abschüsse</p>
                 </div>
-                <label class="px-3 py-2 rounded-xl bg-white border border-earth-200 text-xs font-semibold text-forest-900 hover:bg-earth-100 cursor-pointer inline-flex items-center gap-1.5">
-                    <i data-lucide="upload" class="w-4 h-4 text-gold-600"></i> GeoJSON laden
-                    <input type="file" accept=".geojson,.json" onchange="importGeoJSON(event)" class="hidden">
-                </label>
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="inline-flex rounded-xl bg-white border border-earth-200 p-1 text-xs font-semibold">
+                        <button type="button" onclick="setBaseMapLayer('Swisstopo Luftbild')" id="btnLayerLuftbild" class="px-2.5 py-1 rounded-lg bg-forest-900 text-gold-400">Luftbild</button>
+                        <button type="button" onclick="setBaseMapLayer('Swisstopo Landeskarte')" id="btnLayerLandeskarte" class="px-2.5 py-1 rounded-lg text-forest-900 hover:bg-earth-100">Landeskarte</button>
+                        <button type="button" onclick="setBaseMapLayer('OpenTopoMap')" id="btnLayerTopo" class="px-2.5 py-1 rounded-lg text-forest-900 hover:bg-earth-100">Topo</button>
+                    </div>
+                    <label class="px-3 py-2 rounded-xl bg-white border border-earth-200 text-xs font-semibold text-forest-900 hover:bg-earth-100 cursor-pointer inline-flex items-center gap-1.5">
+                        <i data-lucide="upload" class="w-4 h-4 text-gold-600"></i> GeoJSON laden
+                        <input type="file" accept=".geojson,.json" onchange="importGeoJSON(event)" class="hidden">
+                    </label>
+                </div>
             </div>
             <div class="bg-white rounded-2xl p-2 shadow-sm border border-earth-200">
                 <div id="overviewMap" class="w-full h-[540px] sm:h-[620px] rounded-xl map-container"></div>
@@ -714,8 +721,10 @@
         let currentYear = '2026';
         let speciesChart = null;
         let overviewMap = null;
+        let overviewBaseLayers = null;
         let overviewPerimeterLayer = null;
-        let overviewLayer = null;
+        let overviewHochsitzeLayer = null;
+        let overviewHarvestsLayer = null;
         let pickerMap = null;
         let pickerMarker = null;
 
@@ -969,32 +978,59 @@
             };
         }
 
+        function setBaseMapLayer(layerName) {
+            if (!overviewMap || !overviewBaseLayers || !overviewBaseLayers[layerName]) return;
+            Object.values(overviewBaseLayers).forEach(l => {
+                if (overviewMap.hasLayer(l)) overviewMap.removeLayer(l);
+            });
+            overviewBaseLayers[layerName].addTo(overviewMap);
+            const mapIds = {
+                'Swisstopo Luftbild': 'btnLayerLuftbild',
+                'Swisstopo Landeskarte': 'btnLayerLandeskarte',
+                'OpenTopoMap': 'btnLayerTopo'
+            };
+            Object.entries(mapIds).forEach(([name, id]) => {
+                const btn = document.getElementById(id);
+                if (!btn) return;
+                btn.className = name === layerName
+                    ? 'px-2.5 py-1 rounded-lg bg-forest-900 text-gold-400'
+                    : 'px-2.5 py-1 rounded-lg text-forest-900 hover:bg-earth-100';
+            });
+        }
+
         function renderOverviewMap() {
             if (!overviewMap) {
-                const layers = createSwisstopoLayers();
-                overviewMap = L.map('overviewMap', { layers: [layers['Swisstopo Luftbild']] }).setView(DEFAULT_CENTER, 13);
-                L.control.layers(layers).addTo(overviewMap);
+                overviewBaseLayers = createSwisstopoLayers();
+                overviewMap = L.map('overviewMap', { layers: [overviewBaseLayers['Swisstopo Luftbild']] }).setView(DEFAULT_CENTER, 13);
                 overviewPerimeterLayer = L.polygon(getPerimeterLatLngs(), { color: '#dc2626', weight: 3, fillOpacity: 0.08 }).addTo(overviewMap);
-                overviewLayer = L.layerGroup().addTo(overviewMap);
+                overviewHochsitzeLayer = L.layerGroup().addTo(overviewMap);
+                overviewHarvestsLayer = L.layerGroup().addTo(overviewMap);
+                L.control.layers(overviewBaseLayers, {
+                    'Hochsitze (49)': overviewHochsitzeLayer,
+                    'Abschüsse': overviewHarvestsLayer,
+                    'Revier-Perimeter': overviewPerimeterLayer
+                }).addTo(overviewMap);
                 overviewMap.fitBounds(overviewPerimeterLayer.getBounds(), { padding: [20, 20] });
             } else {
                 overviewMap.invalidateSize();
             }
 
-            overviewLayer.clearLayers();
+            overviewHochsitzeLayer.clearLayers();
             HOCHSITZE.forEach(s => {
                 const [lat, lng] = lv95ToWgs84(s.e, s.n);
-                L.circleMarker([lat, lng], { radius: 4, color: '#1b3a2b', fillColor: '#d4b36a', fillOpacity: 0.9, weight: 1.5 })
+                L.circleMarker([lat, lng], { radius: 5, color: '#1b3a2b', fillColor: '#d4b36a', fillOpacity: 0.95, weight: 1.5 })
                     .bindTooltip(`${s.name} (${s.art})`, { direction: 'top' })
-                    .addTo(overviewLayer);
+                    .addTo(overviewHochsitzeLayer);
             });
 
+            overviewHarvestsLayer.clearLayers();
             getYearData().forEach(h => {
                 const pos = resolveHarvestLatLng(h);
                 if (!pos) return;
+                const d = (h.datetime || '').slice(0, 10).split('-').reverse().join('.');
                 L.circleMarker(pos, { radius: 7, color: '#ffffff', fillColor: '#dc2626', fillOpacity: 0.95, weight: 2 })
-                    .bindPopup(`<strong>${h.species}</strong> (${h.animalClass || ''})<br>${h.locationName || ''}<br>Abnehmer: ${h.buyer || '-'}`)
-                    .addTo(overviewLayer);
+                    .bindPopup(`<strong>${h.species}</strong> (${h.animalClass || ''})<br>Datum: ${d}<br>Ort: ${h.locationName || '–'}<br>Abnehmer: ${h.buyer || '–'}`)
+                    .addTo(overviewHarvestsLayer);
             });
         }
 
@@ -1061,6 +1097,7 @@
                 if (!pickerMap) {
                     const layers = createSwisstopoLayers();
                     pickerMap = L.map('pickerMap', { layers: [layers['Swisstopo Luftbild']] }).setView(startPos, 14);
+                    L.control.layers(layers).addTo(pickerMap);
                     L.polygon(getPerimeterLatLngs(), { color: '#dc2626', weight: 2, fillOpacity: 0.05 }).addTo(pickerMap);
                     pickerMarker = L.marker(startPos, { draggable: true }).addTo(pickerMap);
                     pickerMap.on('click', ev => setPickerCoords(ev.latlng.lat, ev.latlng.lng));
