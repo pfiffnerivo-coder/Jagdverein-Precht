@@ -225,27 +225,27 @@
                     <h3 class="text-base font-bold text-forest-900">Metzger-Übersicht (Detail)</h3>
                     <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800" id="openButcherTotalBadge">Offen: CHF 0.00</span>
                 </div>
-                    <div class="flex items-center gap-1.5 text-xs">
-                        <button type="button" onclick="setButcherFilter('open')" id="bf_open" class="px-2.5 py-1 rounded-lg bg-forest-900 text-gold-400 font-semibold">Offen</button>
-                        <button type="button" onclick="setButcherFilter('paid')" id="bf_paid" class="px-2.5 py-1 rounded-lg bg-earth-100 text-earth-700 font-semibold">Bezahlt</button>
-                        <button type="button" onclick="setButcherFilter('all')" id="bf_all" class="px-2.5 py-1 rounded-lg bg-earth-100 text-earth-700 font-semibold">Alle</button>
-                    </div>
-                    <div class="grid grid-cols-3 gap-2 text-xs">
-                        <div class="p-2.5 rounded-xl bg-earth-50 border border-earth-200">
-                            <span class="text-earth-700 block">Gesamt</span>
-                            <strong class="font-mono text-sm text-forest-900" id="butcherSummaryTotal">CHF 0.00</strong>
-                        </div>
-                        <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
-                            <span class="text-emerald-700 block">Bezahlt</span>
-                            <strong class="font-mono text-sm text-emerald-800" id="butcherSummaryPaid">CHF 0.00</strong>
-                        </div>
-                        <div class="p-2.5 rounded-xl bg-red-50 border border-red-200">
-                            <span class="text-red-700 block">Noch offen</span>
-                            <strong class="font-mono text-sm text-red-800" id="butcherSummaryOpen">CHF 0.00</strong>
-                        </div>
-                    </div>
-                    <div class="space-y-2 max-h-[280px] overflow-y-auto pr-1" id="butcherDetailList"></div>
+                <div class="flex items-center gap-1.5 text-xs">
+                    <button type="button" onclick="setButcherFilter('open')" id="bf_open" class="px-2.5 py-1 rounded-lg bg-forest-900 text-gold-400 font-semibold">Offen</button>
+                    <button type="button" onclick="setButcherFilter('paid')" id="bf_paid" class="px-2.5 py-1 rounded-lg bg-earth-100 text-earth-700 font-semibold">Bezahlt</button>
+                    <button type="button" onclick="setButcherFilter('all')" id="bf_all" class="px-2.5 py-1 rounded-lg bg-earth-100 text-earth-700 font-semibold">Alle</button>
                 </div>
+                <div class="grid grid-cols-3 gap-2 text-xs">
+                    <div class="p-2.5 rounded-xl bg-earth-50 border border-earth-200">
+                        <span class="text-earth-700 block">Gesamt</span>
+                        <strong class="font-mono text-sm text-forest-900" id="butcherSummaryTotal">CHF 0.00</strong>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                        <span class="text-emerald-700 block">Bezahlt</span>
+                        <strong class="font-mono text-sm text-emerald-800" id="butcherSummaryPaid">CHF 0.00</strong>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-red-50 border border-red-200">
+                        <span class="text-red-700 block">Noch offen</span>
+                        <strong class="font-mono text-sm text-red-800" id="butcherSummaryOpen">CHF 0.00</strong>
+                    </div>
+                </div>
+                <div class="space-y-2 max-h-[280px] overflow-y-auto pr-1" id="butcherDetailList"></div>
+            </div>
 
             <!-- Beträge Jagdgesellschaft (Detail) -->
             <div class="bg-white rounded-2xl p-5 shadow-sm border border-earth-200 space-y-3">
@@ -760,7 +760,7 @@
 
         const STORAGE_KEY = 'jg_precht_harvests_v1';
         const DRIVE_FILE_ID_KEY = 'jg_precht_drive_file_id';
-        const GOOGLE_CLIENT_ID = '';
+        const GOOGLE_CLIENT_ID = '757821056013-u0te6ribfm81u98p0e76q9p4gef93tc2.apps.googleusercontent.com';
 
         // Bekannte Hochsitze / Ansitzorte im Revier Precht (automatisch aus den 49 LV95-Hochsitzen berechnet)
         const STANDS = HOCHSITZE.map(s => {
@@ -837,22 +837,58 @@
 
             // Abschüsse chronologisch durchnummerieren (ältester = 1)
             const data = [...getFilteredData()].sort((a, b) => (a.datetime || '').localeCompare(b.datetime || ''));
+            const coordBuckets = {};
             data.forEach((h, i) => {
                 syncHarvestCoordsWithStand(h);
-                const lat = parseFloat(h.lat);
-                const lng = parseFloat(h.lng);
+                let lat = parseFloat(h.lat);
+                let lng = parseFloat(h.lng);
                 if (!lat || !lng) return;
-                const dShort = (h.datetime || '').slice(5, 10).split('-').reverse().join('.');
-                const dStr = (h.datetime || '').slice(0, 10).split('-').reverse().join('.');
-                const icon = L.divIcon({
-                    className: '',
-                    html: `<div style="position:relative;width:0;height:0;"><div class="harvest-chip" style="position:absolute;bottom:14px;left:0;transform:translateX(-50%);">${dShort} · ${h.species}</div><div class="harvest-pin" style="position:absolute;top:0;left:0;transform:translate(-50%,-50%);">${i + 1}</div></div>`,
-                    iconSize: [0, 0],
-                    iconAnchor: [0, 0]
+
+                // Gleiche Koordinaten gruppieren, damit mehrere Abschüsse am selben Ort leicht aufgefächert werden
+                const key = lat.toFixed(5) + ',' + lng.toFixed(5);
+                if (!coordBuckets[key]) coordBuckets[key] = [];
+                coordBuckets[key].push({ h, nr: i + 1, lat, lng });
+            });
+
+            Object.values(coordBuckets).forEach(group => {
+                const count = group.length;
+                group.forEach((item, idx) => {
+                    const { h, nr } = item;
+                    let lat = item.lat;
+                    let lng = item.lng;
+
+                    // Falls mehrere Abschüsse am selben Ort sind: Pins leicht versetzt anordnen
+                    if (count > 1) {
+                        const angle = (2 * Math.PI * idx) / count - Math.PI / 2;
+                        const radiusLat = 0.00028;
+                        const radiusLng = 0.00042;
+                        lat = lat + Math.sin(angle) * radiusLat;
+                        lng = lng + Math.cos(angle) * radiusLng;
+                    }
+
+                    const dShort = (h.datetime || '').slice(5, 10).split('-').reverse().join('.');
+                    const dStr = (h.datetime || '').slice(0, 10).split('-').reverse().join('.');
+                    const chipOffset = count > 1 ? (idx % 2 === 0 ? 'bottom:14px;' : 'top:14px;') : 'bottom:14px;';
+                    const icon = L.divIcon({
+                        className: '',
+                        html: `<div style="position:relative;width:0;height:0;"><div class="harvest-chip" style="position:absolute;${chipOffset}left:0;transform:translateX(-50%);">${dShort} · ${h.species}</div><div class="harvest-pin" style="position:absolute;top:0;left:0;transform:translate(-50%,-50%);">${nr}</div></div>`,
+                        iconSize: [0, 0],
+                        iconAnchor: [0, 0]
+                    });
+
+                    // Bei mehreren Abschüssen am selben Ort eine Übersicht im Popup anzeigen
+                    let popupHtml = `<strong>#${nr} ${h.species}</strong> (${h.animalClass || ''})<br>${h.locationName || '-'} • ${dStr}<br>${(parseFloat(h.weight) || 0).toFixed(1)} kg • ${h.buyer || '-'}`;
+                    if (count > 1) {
+                        popupHtml += `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #e4dacb;font-size:11px;color:#594e43;"><strong>Alle ${count} Abschüsse an diesem Ort:</strong><br>` +
+                            group.map(g => {
+                                const gd = (g.h.datetime || '').slice(0, 10).split('-').reverse().join('.');
+                                return `#${g.nr} ${g.h.species} (${gd}, ${(parseFloat(g.h.weight) || 0).toFixed(1)} kg)`;
+                            }).join('<br>') + `</div>`;
+                    }
+
+                    const m = L.marker([lat, lng], { icon }).addTo(revierMap).bindPopup(popupHtml);
+                    mapMarkers.push(m);
                 });
-                const m = L.marker([lat, lng], { icon }).addTo(revierMap)
-                    .bindPopup(`<strong>#${i + 1} ${h.species}</strong> (${h.animalClass || ''})<br>${h.locationName || '-'} • ${dStr}<br>${(parseFloat(h.weight) || 0).toFixed(1)} kg • ${h.buyer || '-'}`);
-                mapMarkers.push(m);
             });
         }
 
@@ -1214,12 +1250,12 @@
                     </td>
                     <td class="px-4 py-3">
                         <div class="font-medium text-forest-950">${h.buyer || '-'}</div>
-                        <div class="mt-0.5">
+                        <div class="mt-1">
                             ${h.selfUse
-                                ? '<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-forest-100 text-forest-800 font-bold">Eigenbedarf</span>'
+                                ? '<span class="inline-block whitespace-nowrap text-[10px] px-2 py-0.5 rounded-full bg-emerald-600 text-white font-bold shadow-sm">Eigenbedarf</span>'
                                 : (h.viaMe
-                                    ? '<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">Vermarktung über mich</span>'
-                                    : '<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-earth-100 text-earth-700 font-semibold">Direktverkauf</span>')}
+                                    ? '<span class="inline-block whitespace-nowrap text-[10px] px-2 py-0.5 rounded-full bg-amber-500 text-white font-bold shadow-sm">Vermarktung über mich</span>'
+                                    : '<span class="inline-block whitespace-nowrap text-[10px] px-2 py-0.5 rounded-full bg-sky-600 text-white font-bold shadow-sm">Direktverkauf</span>')}
                         </div>
                     </td>
                     <td class="px-4 py-3 text-right font-mono font-semibold">${formatCHF(h.jgTotal)}</td>
